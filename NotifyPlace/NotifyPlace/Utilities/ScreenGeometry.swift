@@ -31,29 +31,29 @@ struct ScreenGeometry {
         let axBottom = primaryHeight - visible.minY
         let axLeft = visible.minX
         let axRight = visible.maxX
+        let axCenterX = (axLeft + axRight - notificationSize.width) / 2
+        let axCenterY = (axTop + axBottom - notificationSize.height) / 2
 
         var point: CGPoint
         switch position {
         case .topLeft:
-            point = CGPoint(
-                x: axLeft + padding,
-                y: axTop + padding
-            )
+            point = CGPoint(x: axLeft + padding, y: axTop + padding)
+        case .topCenter:
+            point = CGPoint(x: axCenterX, y: axTop + padding)
         case .topRight:
-            point = CGPoint(
-                x: axRight - notificationSize.width - padding,
-                y: axTop + padding
-            )
+            point = CGPoint(x: axRight - notificationSize.width - padding, y: axTop + padding)
+        case .middleLeft:
+            point = CGPoint(x: axLeft + padding, y: axCenterY)
+        case .middleCenter:
+            point = CGPoint(x: axCenterX, y: axCenterY)
+        case .middleRight:
+            point = CGPoint(x: axRight - notificationSize.width - padding, y: axCenterY)
         case .bottomLeft:
-            point = CGPoint(
-                x: axLeft + padding,
-                y: axBottom - notificationSize.height - padding
-            )
+            point = CGPoint(x: axLeft + padding, y: axBottom - notificationSize.height - padding)
+        case .bottomCenter:
+            point = CGPoint(x: axCenterX, y: axBottom - notificationSize.height - padding)
         case .bottomRight:
-            point = CGPoint(
-                x: axRight - notificationSize.width - padding,
-                y: axBottom - notificationSize.height - padding
-            )
+            point = CGPoint(x: axRight - notificationSize.width - padding, y: axBottom - notificationSize.height - padding)
         }
 
         // Clamp to visible screen bounds so notifications never go off-screen
