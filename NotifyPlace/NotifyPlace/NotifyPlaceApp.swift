@@ -21,9 +21,11 @@ class AppState: ObservableObject {
 
     init() {
         isAccessibilityGranted = PermissionManager.isTrusted
+        NSLog("NotifyPlace: init — accessibilityGranted=\(isAccessibilityGranted)")
         if isAccessibilityGranted {
             startObserver()
         } else {
+            NSLog("NotifyPlace: Requesting accessibility permission...")
             PermissionManager.requestAccess()
             startPermissionPolling()
         }
