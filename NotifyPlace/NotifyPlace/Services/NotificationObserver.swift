@@ -87,7 +87,6 @@ class NotificationObserver {
 
     private func repositionOverlay(dialog: AXUIElement, banner: AXUIElement, position: NotificationPosition) {
         guard let dialogPos = AccessibilityService.getWindowPosition(dialog),
-              let bannerPos = AccessibilityService.getWindowPosition(banner),
               let bannerSize = AccessibilityService.getWindowSize(banner) else {
             isRepositioning = false
             return
@@ -98,14 +97,16 @@ class NotificationObserver {
             originalDialogPosition = dialogPos
         }
 
-        guard let targetBannerPos = ScreenGeometry.targetPosition(for: position, notificationSize: bannerSize) else {
+        guard let targetBannerPos = ScreenGeometry.targetPosition(for: position, notificationSize: bannerSize),
+              let defaultBannerPos = ScreenGeometry.defaultBannerPosition(notificationSize: bannerSize) else {
             isRepositioning = false
             return
         }
 
-        // Banner offset relative to dialog origin
-        let offsetX = bannerPos.x - dialogPos.x
-        let offsetY = bannerPos.y - dialogPos.y
+        // Use the calculated default banner position (top-right) instead of the AX position,
+        // because the AX position may be mid-animation and give an incorrect offset.
+        let offsetX = defaultBannerPos.x - dialogPos.x
+        let offsetY = defaultBannerPos.y - dialogPos.y
 
         let newDialogPos = CGPoint(
             x: targetBannerPos.x - offsetX,

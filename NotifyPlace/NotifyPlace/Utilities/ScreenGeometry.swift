@@ -1,7 +1,8 @@
 import Cocoa
 
 struct ScreenGeometry {
-    private static let padding: CGFloat = 10
+    /// macOS default notification padding from screen edges (matches system default of 16px).
+    private static let padding: CGFloat = 16
 
     /// Compute the target position in AX screen coordinates (origin at top-left of primary display).
     /// Returns nil if the notification cannot fit on screen, so the caller can skip repositioning.
@@ -60,5 +61,14 @@ struct ScreenGeometry {
         point.y = max(axTop, min(point.y, axBottom - notificationSize.height))
 
         return point
+    }
+
+    /// Compute the expected default banner position (top-right) for the given screen.
+    /// This is used instead of reading the banner's AX position, which may be mid-animation.
+    static func defaultBannerPosition(
+        notificationSize: CGSize,
+        screen: NSScreen? = nil
+    ) -> CGPoint? {
+        return targetPosition(for: .topRight, notificationSize: notificationSize, screen: screen)
     }
 }
