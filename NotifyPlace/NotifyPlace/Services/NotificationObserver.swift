@@ -6,6 +6,11 @@ class NotificationObserver {
     private var pid: pid_t?
     private weak var appState: AppState?
 
+    /// Original overlay position to restore when the banner disappears.
+    private var originalDialogPosition: CGPoint?
+    /// Timer to detect when the banner disappears and restore position.
+    private var restoreTimer: Timer?
+
     init(appState: AppState) {
         self.appState = appState
     }
@@ -29,6 +34,7 @@ class NotificationObserver {
         let refcon = UnsafeMutableRawPointer(Unmanaged.passRetained(self).toOpaque())
 
         AXObserverAddNotification(obs, appElement, kAXWindowCreatedNotification as CFString, refcon)
+        AXObserverAddNotification(obs, appElement, kAXCreatedNotification as CFString, refcon)
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode)
 
         NSLog("NotifyPlace: Observer started for PID \(ncPID)")
@@ -38,45 +44,97 @@ class NotificationObserver {
         guard let observer, let pid else { return }
         let appElement = AXUIElementCreateApplication(pid)
         AXObserverRemoveNotification(observer, appElement, kAXWindowCreatedNotification as CFString)
+        AXObserverRemoveNotification(observer, appElement, kAXCreatedNotification as CFString)
         CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
-        // Balance the passRetained in start()
         Unmanaged.passUnretained(self).release()
+        restoreTimer?.invalidate()
+        restoreTimer = nil
         self.observer = nil
         self.pid = nil
         NSLog("NotifyPlace: Observer stopped")
     }
 
-    func handleWindowCreated(_ window: AXUIElement) {
-        // AX attributes may not be available immediately after window creation.
-        // Retry the banner check with a short delay before giving up.
-        detectAndReposition(window: window, detectAttempts: 5, detectInterval: 0.05)
-    }
+    func handleEvent(_ element: AXUIElement) {
+        guard let pid, let appState else { return }
 
-    private func detectAndReposition(window: AXUIElement, detectAttempts: Int, detectInterval: TimeInterval) {
-        guard detectAttempts > 0 else { return }
-        guard let appState else { return }
-
-        if AccessibilityService.isNotificationBanner(window) {
-            // Banner confirmed — start repositioning loop to fight the slide-in animation
-            repositionWithRetries(window: window, position: appState.position, attempts: 10, interval: 0.05)
-        } else if AccessibilityService.getWindowSize(window) == nil {
-            // AX attributes not ready yet — retry after a short delay
-            DispatchQueue.main.asyncAfter(deadline: .now() + detectInterval) { [weak self] in
-                self?.detectAndReposition(window: window, detectAttempts: detectAttempts - 1, detectInterval: detectInterval)
+        // Check if the event is related to AXSystemDialog (notification overlay)
+        let subrole = AccessibilityService.getSubrole(element)
+        if subrole != "AXSystemDialog" {
+            // Also check if a banner appeared in an existing dialog
+            if let dialog = AccessibilityService.findOverlayDialog(for: pid) {
+                attemptRepositionBanner(dialog: dialog, position: appState.position, attempts: 5)
             }
+            return
         }
-        // If size is readable but doesn't match banner heuristics, it's not a banner — skip.
+
+        // AXSystemDialog appeared — try to find and reposition the banner
+        attemptRepositionBanner(dialog: element, position: appState.position, attempts: 10)
     }
 
-    private func repositionWithRetries(window: AXUIElement, position: NotificationPosition, attempts: Int, interval: TimeInterval) {
+    private func attemptRepositionBanner(dialog: AXUIElement, position: NotificationPosition, attempts: Int) {
         guard attempts > 0 else { return }
 
-        guard let size = AccessibilityService.getWindowSize(window),
-              let targetPoint = ScreenGeometry.targetPosition(for: position, notificationSize: size) else { return }
-        AccessibilityService.setWindowPosition(window, to: targetPoint)
+        if let banner = AccessibilityService.findBanner(in: dialog) {
+            repositionOverlay(dialog: dialog, banner: banner, position: position)
+        } else {
+            // Banner not yet in the AX tree — retry
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                self?.attemptRepositionBanner(dialog: dialog, position: position, attempts: attempts - 1)
+            }
+        }
+    }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + interval) { [weak self] in
-            self?.repositionWithRetries(window: window, position: position, attempts: attempts - 1, interval: interval)
+    private func repositionOverlay(dialog: AXUIElement, banner: AXUIElement, position: NotificationPosition) {
+        guard let dialogPos = AccessibilityService.getWindowPosition(dialog),
+              let bannerPos = AccessibilityService.getWindowPosition(banner),
+              let bannerSize = AccessibilityService.getWindowSize(banner) else { return }
+
+        // Save original position for restoration
+        if originalDialogPosition == nil {
+            originalDialogPosition = dialogPos
+        }
+
+        guard let targetBannerPos = ScreenGeometry.targetPosition(for: position, notificationSize: bannerSize) else { return }
+
+        // Calculate overlay offset: banner is at a fixed offset within the dialog
+        let offsetX = bannerPos.x - dialogPos.x
+        let offsetY = bannerPos.y - dialogPos.y
+
+        // Move dialog so that the banner lands at the target position
+        let newDialogPos = CGPoint(
+            x: targetBannerPos.x - offsetX,
+            y: targetBannerPos.y - offsetY
+        )
+
+        AccessibilityService.setWindowPosition(dialog, to: newDialogPos)
+
+        // Fight the animation — reapply position a few times
+        for i in 1...5 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.05) { [weak self] in
+                guard self != nil else { return }
+                AccessibilityService.setWindowPosition(dialog, to: newDialogPos)
+            }
+        }
+
+        // Start monitoring for banner disappearance to restore dialog position
+        startRestoreMonitoring(dialog: dialog)
+    }
+
+    private func startRestoreMonitoring(dialog: AXUIElement) {
+        restoreTimer?.invalidate()
+        restoreTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+
+            // Check if the banner is still present
+            if AccessibilityService.findBanner(in: dialog) == nil {
+                // Banner gone — restore overlay position
+                if let original = self.originalDialogPosition {
+                    AccessibilityService.setWindowPosition(dialog, to: original)
+                    self.originalDialogPosition = nil
+                }
+                timer.invalidate()
+                self.restoreTimer = nil
+            }
         }
     }
 }
@@ -89,5 +147,5 @@ private func notificationCallback(
 ) {
     guard let refcon else { return }
     let this = Unmanaged<NotificationObserver>.fromOpaque(refcon).takeUnretainedValue()
-    this.handleWindowCreated(element)
+    this.handleEvent(element)
 }

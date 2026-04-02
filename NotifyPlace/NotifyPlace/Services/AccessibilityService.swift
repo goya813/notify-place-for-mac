@@ -18,6 +18,13 @@ struct AccessibilityService {
         return windows
     }
 
+    static func getChildren(_ element: AXUIElement) -> [AXUIElement] {
+        var ref: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &ref) == .success,
+              let children = ref as? [AXUIElement] else { return [] }
+        return children
+    }
+
     static func getWindowSize(_ window: AXUIElement) -> CGSize? {
         var sizeRef: CFTypeRef?
         let result = AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &sizeRef)
@@ -42,9 +49,9 @@ struct AccessibilityService {
         return nil
     }
 
-    static func getSubrole(_ window: AXUIElement) -> String? {
+    static func getSubrole(_ element: AXUIElement) -> String? {
         var subroleRef: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(window, kAXSubroleAttribute as CFString, &subroleRef)
+        let result = AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &subroleRef)
         guard result == .success, let subrole = subroleRef as? String else { return nil }
         return subrole
     }
@@ -55,16 +62,18 @@ struct AccessibilityService {
         AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value)
     }
 
-    static func isNotificationBanner(_ window: AXUIElement) -> Bool {
-        let subrole = getSubrole(window)
-        // Notification Center panel has subrole AXSystemDialog; skip it
-        if subrole == "AXSystemDialog" {
-            return false
-        }
+    /// Find the AXSystemDialog (notification overlay window) from the NC process.
+    static func findOverlayDialog(for pid: pid_t) -> AXUIElement? {
+        getWindows(for: pid).first { getSubrole($0) == "AXSystemDialog" }
+    }
 
-        guard let size = getWindowSize(window) else { return false }
-        // Notification banners are typically ~350-390pt wide and 60-200pt tall
-        let isBannerSized = size.width > 300 && size.width < 450 && size.height > 40 && size.height < 250
-        return isBannerSized
+    /// Search AX tree for an AXNotificationCenterBanner within the overlay dialog.
+    /// Path: AXSystemDialog > AXHostingView > AXGroup > AXScrollArea > AXNotificationCenterBanner
+    static func findBanner(in dialog: AXUIElement) -> AXUIElement? {
+        guard let hostingView = getChildren(dialog).first,
+              let group = getChildren(hostingView).first,
+              let scrollArea = getChildren(group).first else { return nil }
+
+        return getChildren(scrollArea).first { getSubrole($0) == "AXNotificationCenterBanner" }
     }
 }
