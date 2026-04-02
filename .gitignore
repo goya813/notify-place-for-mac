@@ -1,0 +1,10 @@
+## Build
+NotifyPlace/build/
+
+## Xcode
+xcuserdata/
+*.xcworkspace
+DerivedData/
+
+## macOS
+.DS_Store
