@@ -11,11 +11,66 @@ macOS の通知バナーの表示位置を変更するメニューバーアプ�
 
 ## インストール・起動
 
+### Xcode から
+
 1. Xcode で `NotifyPlace/NotifyPlace.xcodeproj` を開く
 2. ビルド & 実行 (⌘R)
 3. 初回起動時にアクセシビリティ権限のダイアログが表示されるので許可する
    - システム設定 > プライバシーとセキュリティ > アクセシビリティ から手動で追加も可能
 4. メニューバーのベルアイコン (🔔) から通知の表示位置を選択
+
+### CLI から
+
+**ビルド (Debug):**
+
+```bash
+cd NotifyPlace
+xcodebuild -project NotifyPlace.xcodeproj -scheme NotifyPlace -configuration Debug build
+```
+
+**ビルド (Release):**
+
+出力先を `build/` ディレクトリに指定してビルドします。
+
+```bash
+cd NotifyPlace
+xcodebuild -project NotifyPlace.xcodeproj \
+  -scheme NotifyPlace \
+  -configuration Release \
+  CONFIGURATION_BUILD_DIR="$(pwd)/build" \
+  build
+```
+
+ビルド成功後、`NotifyPlace/build/NotifyPlace.app` が生成されます。
+
+**実行:**
+
+```bash
+open build/NotifyPlace.app
+```
+
+**`/Applications` にインストールして実行:**
+
+```bash
+cp -r build/NotifyPlace.app /Applications/
+open /Applications/NotifyPlace.app
+```
+
+**終了:**
+
+メニューバーから「Quit NotifyPlace」を選択するか、以下のコマンドで終了できます。
+
+```bash
+killall NotifyPlace
+```
+
+**クリーン:**
+
+```bash
+cd NotifyPlace
+xcodebuild -project NotifyPlace.xcodeproj -scheme NotifyPlace clean
+rm -rf build
+```
 
 ## システム概要
 
