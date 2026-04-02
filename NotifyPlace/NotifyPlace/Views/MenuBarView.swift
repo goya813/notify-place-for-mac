@@ -27,6 +27,11 @@ struct MenuBarView: View {
             Text("Notification Position")
                 .font(.headline)
                 .padding(.top, 12)
+                .padding(.bottom, 2)
+
+            Text("Current: \(appState.position.label)")
+                .font(.caption)
+                .foregroundColor(.secondary)
                 .padding(.bottom, 8)
 
             PositionPickerView(selected: $appState.position)

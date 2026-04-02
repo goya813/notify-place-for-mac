@@ -17,21 +17,32 @@ struct PositionPickerView: View {
     }
 
     private func cornerButton(_ position: NotificationPosition) -> some View {
-        Button(action: { selected = position }) {
+        let isSelected = selected == position
+        return Button(action: { selected = position }) {
             VStack(spacing: 4) {
-                Image(systemName: position.systemImage)
-                    .font(.system(size: 16, weight: .medium))
+                ZStack {
+                    Image(systemName: position.systemImage)
+                        .font(.system(size: 16, weight: .medium))
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 10))
+                            .foregroundColor(.accentColor)
+                            .offset(x: 14, y: -10)
+                    }
+                }
                 Text(position.label)
                     .font(.caption2)
+                    .fontWeight(isSelected ? .bold : .regular)
             }
+            .foregroundColor(isSelected ? .accentColor : .primary)
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(selected == position ? Color.accentColor.opacity(0.2) : Color.clear)
+                    .fill(isSelected ? Color.accentColor.opacity(0.2) : Color.clear)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 8)
-                    .stroke(selected == position ? Color.accentColor : Color.gray.opacity(0.3), lineWidth: 1.5)
+                    .stroke(isSelected ? Color.accentColor : Color.gray.opacity(0.3), lineWidth: isSelected ? 2 : 1)
             )
         }
         .buttonStyle(.plain)
